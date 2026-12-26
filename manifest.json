@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.calvincorreli.saunabar",
+  "name": "SaunaBar",
+  "version": "1.0.0",
+  "author": "Calvin Correli",
+  "license": "MIT",
+  "description": "Control your Harvia Xenio WiFi sauna (MyHarvia) directly from the Omarchy bar: live temperature, heater on/off, target temperature, lights, and ready alerts.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "activation": "on-demand",
+  "entryPoints": {
+    "barWidget": "omarchy/Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "SaunaBar",
+    "description": "Harvia Xenio WiFi sauna monitor and controller for the Omarchy bar.",
+    "category": "Hardware",
+    "aliases": [
+      "sauna",
+      "harvia",
+      "myharvia",
+      "saunabar"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "temperatureUnit": "F",
+      "refreshIntervalSec": 60,
+      "notifyWhenReady": true,
+      "notifyTenMinutesLeft": true
+    },
+    "schema": [
+      {
+        "key": "temperatureUnit",
+        "type": "enum",
+        "label": "Temperature unit",
+        "options": [
+          "F",
+          "C"
+        ],
+        "defaultValue": "F",
+        "description": "Display temperatures in Fahrenheit (F) or Celsius (C)."
+      },
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 30,
+        "max": 600,
+        "step": 30,
+        "defaultValue": 60,
+        "description": "How often to poll MyHarvia Cloud when the panel is closed."
+      },
+      {
+        "key": "notifyWhenReady",
+        "type": "boolean",
+        "label": "Notify when ready",
+        "defaultValue": true,
+        "description": "Send a desktop notification when the sauna reaches target temperature."
+      },
+      {
+        "key": "notifyTenMinutesLeft",
+        "type": "boolean",
+        "label": "10-minute auto-shutoff warning",
+        "defaultValue": true,
+        "description": "Send a desktop notification 10 minutes before auto-shutoff."
+      }
+    ]
+  }
+}
