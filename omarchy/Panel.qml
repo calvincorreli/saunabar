@@ -54,6 +54,8 @@ Panel {
   // Notification latching per heating session
   property var notifiedReadyIds: ({})
   property var notifiedTenMinIds: ({})
+  property var lastActiveIds: ({})
+  property var manuallyStoppedIds: ({})
 
   readonly property var currentDevice: {
     if (!devices || devices.length === 0) return null
@@ -96,15 +98,35 @@ Panel {
     }
   }
 
+  function sendRestartableNotification(deviceId, title, body) {
+    if (!notifyActionProc.running) {
+      notifyActionProc.pendingDeviceId = String(deviceId)
+      notifyActionProc.command = ["notify-send", "-a", "SaunaBar", "-A", "restart=Start Another Hour", title, body]
+      notifyActionProc.running = true
+    }
+  }
+
   function evaluateNotifications(list) {
     if (!list) return
     var readyMap = Object.assign({}, notifiedReadyIds)
     var tenMap = Object.assign({}, notifiedTenMinIds)
+    var activeMap = Object.assign({}, lastActiveIds)
+    var manualMap = Object.assign({}, manuallyStoppedIds)
     for (var i = 0; i < list.length; i++) {
       var d = list[i]
+      var wasActive = !!activeMap[d.id]
+      activeMap[d.id] = !!d.active
       if (!d.active) {
         delete readyMap[d.id]
         delete tenMap[d.id]
+        if (wasActive && notifyTenMinutesLeft && !manualMap[d.id]) {
+          sendRestartableNotification(
+            d.id,
+            d.displayName + " Timer Ended",
+            "The 60-minute cycle finished. Click \"Start Another Hour\" if you're still in the sauna."
+          )
+        }
+        delete manualMap[d.id]
         continue
       }
       if (notifyWhenReady && d.isTargetReached && !readyMap[d.id]) {
@@ -115,11 +137,17 @@ Panel {
       }
       if (notifyTenMinutesLeft && d.remainingTimeMinutes > 0 && d.remainingTimeMinutes <= 10 && !tenMap[d.id]) {
         tenMap[d.id] = true
-        sendNotification(d.displayName + " — " + d.remainingTimeMinutes + " min left", "Auto-shutoff in " + d.remainingTimeMinutes + " minutes.")
+        sendRestartableNotification(
+          d.id,
+          d.displayName + " — " + d.remainingTimeMinutes + " min left",
+          "Auto-shutoff in " + d.remainingTimeMinutes + " min. Click \"Start Another Hour\" to reset the timer."
+        )
       }
     }
     notifiedReadyIds = readyMap
     notifiedTenMinIds = tenMap
+    lastActiveIds = activeMap
+    manuallyStoppedIds = manualMap
   }
 
   function applyApiResponse(text) {
@@ -246,7 +274,26 @@ Panel {
       errorMessage = dev.startBlockReason
       return
     }
+    var manualMap = Object.assign({}, manuallyStoppedIds)
+    if (!nextActive) manualMap[dev.id] = true
+    else delete manualMap[dev.id]
+    manuallyStoppedIds = manualMap
     sendDeviceState({ active: nextActive ? 1 : 0 }, { active: nextActive })
+  }
+
+  function restartCycle(deviceId) {
+    var id = deviceId || (currentDevice ? currentDevice.id : "")
+    if (!id || cmdProc.running) return
+    var manualMap = Object.assign({}, manuallyStoppedIds)
+    manualMap[id] = true
+    manuallyStoppedIds = manualMap
+    var tenMap = Object.assign({}, notifiedTenMinIds)
+    delete tenMap[id]
+    notifiedTenMinIds = tenMap
+    sendingCommand = true
+    errorMessage = ""
+    cmdProc.command = ["python3", root.backendPath, "restart", String(id)]
+    cmdProc.running = true
   }
 
   function setTargetTempC(celsius) {
@@ -355,6 +402,22 @@ Panel {
   Process {
     id: notifyProc
     running: false
+  }
+
+  Process {
+    id: notifyActionProc
+    property string pendingDeviceId: ""
+    running: false
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        if (String(text || "").trim() === "restart" && notifyActionProc.pendingDeviceId !== "") {
+          root.restartCycle(notifyActionProc.pendingDeviceId)
+        }
+        notifyActionProc.pendingDeviceId = ""
+      }
+    }
+    onExited: notifyActionProc.pendingDeviceId = ""
   }
 
   IpcHandler {
@@ -849,24 +912,43 @@ Panel {
               }
             }
 
-            // Primary Start / Stop button
-            Button {
+            // Primary Start / Stop button + Restart (+60m) when <= 15 min remain
+            Column {
               visible: root.currentDevice !== null
               width: parent.width
-              readonly property bool blocked: root.currentDevice !== null && !root.currentDevice.active && !!root.currentDevice.startBlockReason
-              text: root.sendingCommand
-                ? "Sending…"
-                : ((root.currentDevice && root.currentDevice.active) ? "Turn Off Sauna" : "Start Heating")
-              iconText: (root.currentDevice && root.currentDevice.active) ? "󰐥" : "󰈸"
-              foreground: "#FFFFFF"
-              background: (root.currentDevice && root.currentDevice.active) ? root.urgent : root.warmOrange
-              accent: (root.currentDevice && root.currentDevice.active) ? root.urgent : root.warmOrange
-              fontSize: Style.font.subtitle
-              horizontalPadding: Style.space(16)
-              verticalPadding: Style.space(12)
-              enabled: !root.sendingCommand && !blocked
-              opacity: enabled ? 1.0 : 0.45
-              onClicked: root.togglePower()
+              spacing: Style.space(8)
+
+              Button {
+                width: parent.width
+                readonly property bool blocked: root.currentDevice !== null && !root.currentDevice.active && !!root.currentDevice.startBlockReason
+                text: root.sendingCommand
+                  ? "Sending…"
+                  : ((root.currentDevice && root.currentDevice.active) ? "Turn Off Sauna" : "Start Heating")
+                iconText: (root.currentDevice && root.currentDevice.active) ? "󰐥" : "󰈸"
+                foreground: "#FFFFFF"
+                background: (root.currentDevice && root.currentDevice.active) ? root.urgent : root.warmOrange
+                accent: (root.currentDevice && root.currentDevice.active) ? root.urgent : root.warmOrange
+                fontSize: Style.font.subtitle
+                horizontalPadding: Style.space(16)
+                verticalPadding: Style.space(12)
+                enabled: !root.sendingCommand && !blocked
+                opacity: enabled ? 1.0 : 0.45
+                onClicked: root.togglePower()
+              }
+
+              Button {
+                visible: root.currentDevice !== null && root.currentDevice.active && root.currentDevice.remainingTimeMinutes > 0 && root.currentDevice.remainingTimeMinutes <= 15
+                width: parent.width
+                bordered: true
+                iconText: "󰑐"
+                text: "Start Another Hour"
+                foreground: root.warmOrange
+                accent: root.warmOrange
+                horizontalPadding: Style.space(14)
+                verticalPadding: Style.space(9)
+                enabled: !root.sendingCommand
+                onClicked: root.restartCycle(root.currentDevice ? root.currentDevice.id : "")
+              }
             }
 
             // Target temperature card

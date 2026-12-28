@@ -72,6 +72,8 @@ final class SaunaViewModel {
     // Per-session notification latching so we notify once per heating cycle
     private var notifiedReadyForSession: Set<String> = []
     private var notifiedTenMinForSession: Set<String> = []
+    private var lastActiveState: [String: Bool] = [:]
+    private var manuallyStoppedDevices: Set<String> = []
 
     private enum Keys {
         static let temperatureUnit = "SaunaBar.temperatureUnit"
@@ -114,6 +116,9 @@ final class SaunaViewModel {
         self.launchAtLogin = Self.readLaunchAtLoginStatus()
 
         NotificationManager.shared.configure()
+        NotificationManager.shared.onRestartRequested = { [weak self] deviceId in
+            await self?.restartCycle(deviceId: deviceId)
+        }
 
         Task {
             await restoreSessionIfPossible()
@@ -374,6 +379,12 @@ final class SaunaViewModel {
             return
         }
 
+        if !newState {
+            manuallyStoppedDevices.insert(device.id)
+        } else {
+            manuallyStoppedDevices.remove(device.id)
+        }
+
         await sendMutation(
             deviceId: device.id,
             payload: ["active": newState ? 1 : 0],
@@ -385,6 +396,54 @@ final class SaunaViewModel {
                 }
             }
         )
+    }
+
+    /// Manually triggered one-click restart (from notification action or popover button)
+    /// to start a fresh 60-minute cycle while actively using the sauna.
+    func restartCycle(deviceId: String? = nil) async {
+        let targetId = deviceId ?? currentDevice?.id
+        guard let targetId, let device = devices.first(where: { $0.id == targetId }) else { return }
+
+        if let reason = device.startBlockReason {
+            statusBannerError = reason
+            NotificationManager.shared.send(
+                title: "Couldn't Restart \(device.displayName)",
+                body: reason,
+                identifier: "saunabar.restart-error.\(device.id)"
+            )
+            return
+        }
+
+        isSendingCommand = true
+        statusBannerError = nil
+        manuallyStoppedDevices.insert(device.id)
+        defer {
+            isSendingCommand = false
+            manuallyStoppedDevices.remove(device.id)
+        }
+
+        do {
+            if device.active {
+                try await api.requestStateChange(deviceId: device.id, payload: ["active": 0])
+                try? await Task.sleep(for: .milliseconds(1500))
+            }
+            try await api.requestStateChange(deviceId: device.id, payload: ["active": 1])
+
+            notifiedTenMinForSession.remove(device.id)
+            if let idx = devices.firstIndex(where: { $0.id == device.id }) {
+                devices[idx].active = true
+                devices[idx].remainingTimeMinutes = 60
+            }
+            lastActiveState[device.id] = true
+            await refreshAll()
+        } catch {
+            statusBannerError = error.localizedDescription
+            NotificationManager.shared.send(
+                title: "Couldn't Restart \(device.displayName)",
+                body: error.localizedDescription,
+                identifier: "saunabar.restart-error.\(device.id)"
+            )
+        }
     }
 
     func setTargetTemperature(celsius: Int, debounced: Bool = false) {
@@ -468,9 +527,23 @@ final class SaunaViewModel {
     // MARK: - Notifications
 
     private func evaluateNotifications(for device: SaunaDevice) {
+        let wasActive = lastActiveState[device.id] ?? false
+        lastActiveState[device.id] = device.active
+
         if !device.active {
             notifiedReadyForSession.remove(device.id)
             notifiedTenMinForSession.remove(device.id)
+
+            if wasActive && notifyTenMinutesLeft && !manuallyStoppedDevices.contains(device.id) {
+                NotificationManager.shared.send(
+                    title: "\(device.displayName) Timer Ended",
+                    body: "The 60-minute cycle finished. Click \"Start Another Hour\" if you're still in the sauna.",
+                    identifier: "saunabar.shutoff.\(device.id)",
+                    categoryIdentifier: NotificationManager.timerCategoryID,
+                    userInfo: ["deviceId": device.id]
+                )
+            }
+            manuallyStoppedDevices.remove(device.id)
             return
         }
 
@@ -493,8 +566,10 @@ final class SaunaViewModel {
             notifiedTenMinForSession.insert(device.id)
             NotificationManager.shared.send(
                 title: "\(device.displayName) — \(device.remainingTimeMinutes) min left",
-                body: "The heater will automatically shut off in \(device.remainingTimeMinutes) minutes.",
-                identifier: "saunabar.timer.\(device.id)"
+                body: "Auto-shutoff in \(device.remainingTimeMinutes) min. Click \"Start Another Hour\" to reset the timer.",
+                identifier: "saunabar.timer.\(device.id)",
+                categoryIdentifier: NotificationManager.timerCategoryID,
+                userInfo: ["deviceId": device.id]
             )
         }
     }

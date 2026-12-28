@@ -415,47 +415,76 @@ private struct DashboardView: View {
     private func powerButton(for device: SaunaDevice) -> some View {
         let blocked = !device.active && device.startBlockReason != nil
         let isOff = !device.active
-        return Button {
-            Task { await vm.togglePower() }
-        } label: {
-            HStack(spacing: 8) {
-                if vm.isSendingCommand {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(.white)
-                } else {
-                    Image(systemName: device.active ? "power" : "flame.fill")
+        let showRestart = device.active && device.remainingTimeMinutes > 0 && device.remainingTimeMinutes <= 15
+        return VStack(spacing: 8) {
+            Button {
+                Task { await vm.togglePower() }
+            } label: {
+                HStack(spacing: 8) {
+                    if vm.isSendingCommand {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(.white)
+                    } else {
+                        Image(systemName: device.active ? "power" : "flame.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    Text(device.active ? "Turn Off Sauna" : "Start Heating")
                         .font(.system(size: 15, weight: .semibold))
                 }
-                Text(device.active ? "Turn Off Sauna" : "Start Heating")
-                    .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(
+                            isOff
+                                ? LinearGradient(
+                                    colors: [
+                                        Color(red: 0.98, green: 0.54, blue: 0.14),
+                                        Color(red: 0.90, green: 0.36, blue: 0.12),
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                                : LinearGradient(
+                                    colors: [Color.red.opacity(0.9), Color.red.opacity(0.78)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                        )
+                )
             }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(
-                        isOff
-                            ? LinearGradient(
-                                colors: [
-                                    Color(red: 0.98, green: 0.54, blue: 0.14),
-                                    Color(red: 0.90, green: 0.36, blue: 0.12),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            : LinearGradient(
-                                colors: [Color.red.opacity(0.9), Color.red.opacity(0.78)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
+            .buttonStyle(.plain)
+            .disabled(vm.isSendingCommand || blocked)
+            .opacity((vm.isSendingCommand || blocked) ? 0.45 : 1)
+
+            if showRestart {
+                Button {
+                    Task { await vm.restartCycle(deviceId: device.id) }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Start Another Hour")
+                            .font(.system(size: 13.5, weight: .semibold))
+                    }
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.orange.opacity(0.12))
                     )
-            )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.orange.opacity(0.35), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(vm.isSendingCommand)
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(vm.isSendingCommand || blocked)
-        .opacity((vm.isSendingCommand || blocked) ? 0.45 : 1)
     }
 
     private func targetTempCard(for device: SaunaDevice) -> some View {

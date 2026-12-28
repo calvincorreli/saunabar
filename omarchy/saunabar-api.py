@@ -729,6 +729,40 @@ def main(argv: list[str]) -> int:
             print(json.dumps(fetch_status()))
             return 0
 
+        if cmd == "restart":
+            if len(argv) < 3:
+                raise RuntimeError("Usage: saunabar-api.py restart <device_id>")
+            device_id = argv[2]
+            endpoints = discover_endpoints()
+            status = fetch_status()
+            dev = next((d for d in status.get("devices", []) if d["id"] == device_id), None)
+            if dev and dev.get("startBlockReason"):
+                raise RuntimeError(dev["startBlockReason"])
+
+            mutation = (
+                "mutation Mutation($deviceId: ID!, $state: AWSJSON!, $getFullState: Boolean) {\n"
+                "  requestStateChange(deviceId: $deviceId, state: $state, getFullState: $getFullState)\n"
+                "}\n"
+            )
+            if dev and dev.get("active"):
+                graphql(
+                    endpoints,
+                    "device",
+                    "Mutation",
+                    mutation,
+                    {"deviceId": device_id, "state": json.dumps({"active": 0}), "getFullState": False},
+                )
+                time.sleep(1.5)
+            graphql(
+                endpoints,
+                "device",
+                "Mutation",
+                mutation,
+                {"deviceId": device_id, "state": json.dumps({"active": 1}), "getFullState": False},
+            )
+            print(json.dumps(fetch_status()))
+            return 0
+
         raise RuntimeError(f"Unknown command: {cmd}")
     except PermissionError as err:
         print(json.dumps({"ok": False, "authError": True, "error": str(err)}))
