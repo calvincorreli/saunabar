@@ -20,6 +20,7 @@ struct SettingsView: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .focusEffectDisabled()
                 .foregroundStyle(.orange)
 
                 Spacer()
