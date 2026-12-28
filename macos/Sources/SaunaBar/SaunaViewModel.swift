@@ -28,6 +28,18 @@ final class SaunaViewModel {
         }
     }
 
+    var showLightControl: Bool {
+        didSet {
+            UserDefaults.standard.set(showLightControl, forKey: Keys.showLightControl)
+        }
+    }
+
+    var showFanControl: Bool {
+        didSet {
+            UserDefaults.standard.set(showFanControl, forKey: Keys.showFanControl)
+        }
+    }
+
     // MARK: - Auth & Navigation State
     var isSignedIn: Bool = false
     var signedInEmail: String = ""
@@ -65,6 +77,8 @@ final class SaunaViewModel {
         static let temperatureUnit = "SaunaBar.temperatureUnit"
         static let notifyWhenReady = "SaunaBar.notifyWhenReady"
         static let notifyTenMinutesLeft = "SaunaBar.notifyTenMinutesLeft"
+        static let showLightControl = "SaunaBar.showLightControl"
+        static let showFanControl = "SaunaBar.showFanControl"
         static let selectedDeviceID = "SaunaBar.selectedDeviceID"
     }
 
@@ -82,6 +96,18 @@ final class SaunaViewModel {
             self.notifyTenMinutesLeft = UserDefaults.standard.bool(forKey: Keys.notifyTenMinutesLeft)
         } else {
             self.notifyTenMinutesLeft = true
+        }
+
+        if UserDefaults.standard.object(forKey: Keys.showLightControl) != nil {
+            self.showLightControl = UserDefaults.standard.bool(forKey: Keys.showLightControl)
+        } else {
+            self.showLightControl = true
+        }
+
+        if UserDefaults.standard.object(forKey: Keys.showFanControl) != nil {
+            self.showFanControl = UserDefaults.standard.bool(forKey: Keys.showFanControl)
+        } else {
+            self.showFanControl = true
         }
 
         self.selectedDeviceID = UserDefaults.standard.string(forKey: Keys.selectedDeviceID)

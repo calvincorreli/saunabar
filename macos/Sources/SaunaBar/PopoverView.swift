@@ -532,25 +532,32 @@ private struct DashboardView: View {
         )
     }
 
+    @ViewBuilder
     private func accessoriesRow(for device: SaunaDevice) -> some View {
-        HStack(spacing: 8) {
-            accessoryButton(
-                title: "Light",
-                icon: device.lightsOn ? "lightbulb.fill" : "lightbulb",
-                isOn: device.lightsOn,
-                tint: .yellow
-            ) {
-                Task { await vm.toggleLight() }
-            }
+        let showLight = vm.showLightControl
+        let showFan = vm.showFanControl && device.hasFan
+        if showLight || showFan {
+            HStack(spacing: 8) {
+                if showLight {
+                    accessoryButton(
+                        title: "Light",
+                        icon: device.lightsOn ? "lightbulb.fill" : "lightbulb",
+                        isOn: device.lightsOn,
+                        tint: .yellow
+                    ) {
+                        Task { await vm.toggleLight() }
+                    }
+                }
 
-            if device.hasFan {
-                accessoryButton(
-                    title: "Fan",
-                    icon: "fan.fill",
-                    isOn: device.fanOn,
-                    tint: .cyan
-                ) {
-                    Task { await vm.toggleFan() }
+                if showFan {
+                    accessoryButton(
+                        title: "Fan",
+                        icon: "fan.fill",
+                        isOn: device.fanOn,
+                        tint: .cyan
+                    ) {
+                        Task { await vm.toggleFan() }
+                    }
                 }
             }
         }

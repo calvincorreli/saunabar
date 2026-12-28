@@ -30,6 +30,8 @@ Panel {
   readonly property int refreshIntervalSec: Math.max(30, Number(setting("refreshIntervalSec", 60)) || 60)
   property bool notifyWhenReady: setting("notifyWhenReady", true) !== false
   property bool notifyTenMinutesLeft: setting("notifyTenMinutesLeft", true) !== false
+  property bool showLightControl: setting("showLightControl", true) !== false
+  property bool showFanControl: setting("showFanControl", true) !== false
 
   // Live state
   property bool signedIn: false
@@ -952,11 +954,14 @@ Panel {
 
             // Light / Fan row
             RowLayout {
-              visible: root.currentDevice !== null
+              readonly property bool showLight: root.showLightControl
+              readonly property bool showFan: root.showFanControl && root.currentDevice !== null && root.currentDevice.hasFan === true
+              visible: root.currentDevice !== null && (showLight || showFan)
               width: parent.width
               spacing: Style.space(8)
 
               Button {
+                visible: parent.showLight
                 Layout.fillWidth: true
                 bordered: true
                 selected: root.currentDevice !== null && root.currentDevice.lightsOn === true
@@ -967,7 +972,7 @@ Panel {
               }
 
               Button {
-                visible: root.currentDevice !== null && root.currentDevice.hasFan === true
+                visible: parent.showFan
                 Layout.fillWidth: true
                 bordered: true
                 selected: root.currentDevice !== null && root.currentDevice.fanOn === true
@@ -1079,6 +1084,22 @@ Panel {
                 description: "Alert before the 1-hour auto-shutoff"
                 checked: root.notifyTenMinutesLeft
                 onClicked: root.notifyTenMinutesLeft = !root.notifyTenMinutesLeft
+              }
+
+              Toggle {
+                width: parent.width
+                label: "Show light control"
+                description: "Display cabin light toggle on the dashboard"
+                checked: root.showLightControl
+                onClicked: root.showLightControl = !root.showLightControl
+              }
+
+              Toggle {
+                width: parent.width
+                label: "Show fan control"
+                description: "Display ventilation fan toggle when available"
+                checked: root.showFanControl
+                onClicked: root.showFanControl = !root.showFanControl
               }
             }
 

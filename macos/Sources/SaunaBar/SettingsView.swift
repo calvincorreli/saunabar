@@ -66,6 +66,22 @@ struct SettingsView: View {
                 Divider().padding(.leading, 16)
 
                 switchRow(
+                    title: "Show light control",
+                    subtitle: "Display cabin light toggle on the dashboard",
+                    isOn: $vm.showLightControl
+                )
+
+                Divider().padding(.leading, 16)
+
+                switchRow(
+                    title: "Show fan control",
+                    subtitle: "Display ventilation fan toggle when available",
+                    isOn: $vm.showFanControl
+                )
+
+                Divider().padding(.leading, 16)
+
+                switchRow(
                     title: "Launch at login",
                     subtitle: "Keep SaunaBar in your menu bar automatically",
                     isOn: Binding(
