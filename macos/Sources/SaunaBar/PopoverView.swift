@@ -185,6 +185,10 @@ private struct DashboardView: View {
         VStack(spacing: 16) {
             headerBar
 
+            if let update = vm.availableUpdate {
+                updateBanner(for: update)
+            }
+
             if let error = vm.statusBannerError {
                 errorBanner(error)
             }
@@ -636,6 +640,54 @@ private struct DashboardView: View {
             )
         }
         .buttonStyle(.plain)
+    }
+
+    private func updateBanner(for release: AppRelease) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.system(size: 16))
+                .foregroundStyle(.blue)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("SaunaBar v\(release.version) is out")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(vm.isInstallingUpdate ? "Downloading & installing…" : "One click to update and relaunch")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                Task { await vm.installAvailableUpdate() }
+            } label: {
+                if vm.isInstallingUpdate {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(width: 54)
+                } else {
+                    Text("Update")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(Color.blue))
+                }
+            }
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
+            .disabled(vm.isInstallingUpdate)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(Color.blue.opacity(0.11))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .stroke(Color.blue.opacity(0.28), lineWidth: 1)
+        )
     }
 
     private func errorBanner(_ message: String) -> some View {

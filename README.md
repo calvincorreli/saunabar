@@ -10,7 +10,8 @@ Control your **Harvia Xenio WiFi** sauna (MyHarvia cloud) directly from your **m
 - **One-click 1Password sign-in:** Works with the 1Password CLI (`op`) — plus a dedicated sign-in window on macOS that works with 1Password Autofill (`⌘\`).
 - **Full heater control:** Start/stop heating, adjust target temperature (slider, steppers, or quick presets), and toggle cabin light (and fan if wired).
 - **Real-time status & safety awareness:** Displays door-open and remote-start-armed status from the Xenio panel, plus remaining session time on North American UL 875 models.
-- **Desktop notifications:** Optional alerts when your sauna reaches target temperature and 10 minutes before auto-shutoff.
+- **Desktop notifications:** Optional alerts when your sauna reaches target temperature and 10 minutes before auto-shutoff — with a one-click **"Start Another Hour"** action button.
+- **Built-in self-updater (macOS):** Automatically checks GitHub Releases daily (or manually from Settings) and updates & relaunches in one click.
 - **Zero third-party dependencies:**
   - **macOS (`macos/`):** Pure SwiftUI (`MenuBarExtra`), `CryptoKit`, `URLSessionWebSocketTask`, and macOS Keychain.
   - **Omarchy (`omarchy/`):** Native Quickshell QML (`qs.Ui`) + pure Python 3 standard library (`saunabar-api.py`), with credentials stored locally with `0600` permissions in `~/.config/saunabar/credentials.json`.

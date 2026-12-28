@@ -100,6 +100,59 @@ struct SettingsView: View {
                     .stroke(Color.primary.opacity(0.07), lineWidth: 1)
             )
 
+            // Updates card
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Updates")
+                            .font(.system(size: 14, weight: .medium))
+                        Text(vm.updateStatusMessage ?? "SaunaBar v\(vm.currentAppVersion)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    if let update = vm.availableUpdate {
+                        Button {
+                            Task { await vm.installAvailableUpdate() }
+                        } label: {
+                            HStack(spacing: 5) {
+                                if vm.isInstallingUpdate {
+                                    ProgressView().controlSize(.small)
+                                }
+                                Text(vm.isInstallingUpdate ? "Updating…" : "Update to v\(update.version)")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.blue)
+                        .disabled(vm.isInstallingUpdate)
+                    } else {
+                        Button {
+                            Task { await vm.checkForUpdates(manual: true) }
+                        } label: {
+                            HStack(spacing: 5) {
+                                if vm.isCheckingForUpdates {
+                                    ProgressView().controlSize(.small)
+                                }
+                                Text(vm.isCheckingForUpdates ? "Checking…" : "Check Now")
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(vm.isCheckingForUpdates)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .stroke(Color.primary.opacity(0.07), lineWidth: 1)
+            )
+
             // Diagnostics card
             if let device = vm.currentDevice {
                 VStack(alignment: .leading, spacing: 8) {

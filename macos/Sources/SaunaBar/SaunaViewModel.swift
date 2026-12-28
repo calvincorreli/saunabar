@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import SaunaBarCore
@@ -63,10 +64,21 @@ final class SaunaViewModel {
 
     var launchAtLogin: Bool = false
 
+    // MARK: - Self-Update State
+    var availableUpdate: AppRelease?
+    var isCheckingForUpdates: Bool = false
+    var isInstallingUpdate: Bool = false
+    var updateStatusMessage: String?
+
+    var currentAppVersion: String {
+        AppUpdater.currentAppVersion()
+    }
+
     // MARK: - Internals
     private let api = HarviaAPIClient()
     private var wsManager: HarviaWebSocketManager?
     private var pollTask: Task<Void, Never>?
+    private var updateCheckTask: Task<Void, Never>?
     private var targetTempDebounceTask: Task<Void, Never>?
 
     // Per-session notification latching so we notify once per heating cycle
@@ -123,6 +135,8 @@ final class SaunaViewModel {
         Task {
             await restoreSessionIfPossible()
         }
+
+        startBackgroundUpdateChecks()
     }
 
     var currentDevice: SaunaDevice? {
@@ -571,6 +585,60 @@ final class SaunaViewModel {
                 categoryIdentifier: NotificationManager.timerCategoryID,
                 userInfo: ["deviceId": device.id]
             )
+        }
+    }
+
+    // MARK: - Self-Update (GitHub Releases)
+
+    private func startBackgroundUpdateChecks() {
+        updateCheckTask?.cancel()
+        updateCheckTask = Task { [weak self] in
+            // Wait a few seconds after launch so startup stays instant
+            try? await Task.sleep(for: .seconds(5))
+            while !Task.isCancelled {
+                await self?.checkForUpdates(manual: false)
+                try? await Task.sleep(for: .seconds(24 * 60 * 60))
+            }
+        }
+    }
+
+    func checkForUpdates(manual: Bool) async {
+        guard !isCheckingForUpdates && !isInstallingUpdate else { return }
+        isCheckingForUpdates = true
+        if manual { updateStatusMessage = nil }
+        defer { isCheckingForUpdates = false }
+
+        do {
+            let update = try await AppUpdater.checkForUpdate(currentVersion: currentAppVersion)
+            availableUpdate = update
+            if manual {
+                if let update {
+                    updateStatusMessage = "Version \(update.version) is ready to install."
+                } else {
+                    updateStatusMessage = "You're up to date (v\(currentAppVersion))."
+                }
+            }
+        } catch {
+            if manual {
+                updateStatusMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func installAvailableUpdate() async {
+        guard let release = availableUpdate, !isInstallingUpdate else { return }
+        isInstallingUpdate = true
+        updateStatusMessage = "Downloading v\(release.version)…"
+
+        do {
+            try await AppUpdater.downloadAndInstall(release)
+            updateStatusMessage = "Restarting…"
+            // Terminate so the detached updater script swaps SaunaBar.app and relaunches it
+            NSApp.terminate(nil)
+        } catch {
+            isInstallingUpdate = false
+            updateStatusMessage = error.localizedDescription
+            statusBannerError = error.localizedDescription
         }
     }
 
