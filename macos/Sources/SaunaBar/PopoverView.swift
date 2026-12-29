@@ -413,7 +413,8 @@ private struct DashboardView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                         if let eta = vm.heatUpEstimate(for: device) {
-                            Text("Ready ~\(eta.readyAt, format: .dateTime.hour().minute()) (~\(eta.minutesRemaining) min)")
+                            let timeStr = eta.readyAt.formatted(date: .omitted, time: .shortened)
+                            Text(verbatim: "Ready ~\(timeStr) (\(eta.minutesRemaining) min)")
                                 .font(.system(size: 12, weight: .medium))
                                 .monospacedDigit()
                                 .foregroundStyle(.primary.opacity(0.88))
