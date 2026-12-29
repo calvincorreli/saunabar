@@ -64,6 +64,9 @@ final class SaunaViewModel {
 
     var launchAtLogin: Bool = false
 
+    // MARK: - Menu Bar Flame Animation
+    var flameFrameIndex: Int = 0
+
     // MARK: - Self-Update State
     var availableUpdate: AppRelease?
     var isCheckingForUpdates: Bool = false
@@ -79,6 +82,7 @@ final class SaunaViewModel {
     private var wsManager: HarviaWebSocketManager?
     private var pollTask: Task<Void, Never>?
     private var updateCheckTask: Task<Void, Never>?
+    private var flameAnimTask: Task<Void, Never>?
     private var targetTempDebounceTask: Task<Void, Never>?
 
     // Per-session notification latching so we notify once per heating cycle
@@ -146,24 +150,43 @@ final class SaunaViewModel {
         return devices.first
     }
 
+    var isSaunaActive: Bool {
+        isSignedIn && currentDevice?.active == true
+    }
+
     var menuBarTempText: String? {
         guard isSignedIn, let device = currentDevice, let tempC = device.currentTempC else {
             return nil
         }
-        if device.active {
-            return temperatureUnit.format(celsius: tempC)
-        }
-        return nil
+        return temperatureUnit.format(celsius: tempC)
     }
 
-    var menuBarSymbol: String {
-        guard isSignedIn, let device = currentDevice else {
-            return "flame"
+    var menuBarFlameImage: NSImage {
+        if isSaunaActive {
+            return MenuBarFlameRenderer.activeFrames[flameFrameIndex % MenuBarFlameRenderer.frameCount]
         }
-        if device.active {
-            return "flame.fill"
+        return MenuBarFlameRenderer.inactiveImage
+    }
+
+    private func syncFlameAnimation() {
+        if isSaunaActive {
+            guard flameAnimTask == nil else { return }
+            flameAnimTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard !Task.isCancelled else { break }
+                    guard let self, self.isSaunaActive else { break }
+                    self.flameFrameIndex = (self.flameFrameIndex + 1) % MenuBarFlameRenderer.frameCount
+                }
+                await MainActor.run { [weak self] in
+                    self?.flameAnimTask = nil
+                }
+            }
+        } else {
+            flameAnimTask?.cancel()
+            flameAnimTask = nil
+            flameFrameIndex = 0
         }
-        return "flame"
     }
 
     // MARK: - Auth Lifecycle
@@ -265,6 +288,7 @@ final class SaunaViewModel {
         signedInEmail = ""
         isPushConnected = false
         devices = []
+        syncFlameAnimation()
         statusBannerError = nil
         authError = nil
         showingSettings = false
@@ -317,6 +341,7 @@ final class SaunaViewModel {
             for dev in devices {
                 evaluateNotifications(for: dev)
             }
+            syncFlameAnimation()
         } catch {
             statusBannerError = error.localizedDescription
         }
@@ -325,6 +350,7 @@ final class SaunaViewModel {
     func selectDevice(_ id: String) {
         selectedDeviceID = id
         UserDefaults.standard.set(id, forKey: Keys.selectedDeviceID)
+        syncFlameAnimation()
     }
 
     private func startLiveUpdates() async {
@@ -369,6 +395,7 @@ final class SaunaViewModel {
 
             devices[idx].applyState(dict)
             evaluateNotifications(for: devices[idx])
+            syncFlameAnimation()
 
         case .dataUpdated(let deviceId, let dataJSON, let timestamp):
             guard let data = dataJSON.data(using: .utf8),
@@ -522,6 +549,7 @@ final class SaunaViewModel {
         guard let idx = devices.firstIndex(where: { $0.id == deviceId }) else { return }
         let snapshot = devices[idx]
         optimisticUpdate(&devices[idx])
+        syncFlameAnimation()
 
         isSendingCommand = true
         statusBannerError = nil
@@ -534,6 +562,7 @@ final class SaunaViewModel {
             if let currentIdx = devices.firstIndex(where: { $0.id == deviceId }) {
                 devices[currentIdx] = snapshot
             }
+            syncFlameAnimation()
             statusBannerError = error.localizedDescription
         }
     }

@@ -6,7 +6,7 @@ struct SettingsView: View {
     @Bindable var vm: SaunaViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             // Header
             HStack {
                 Button {
@@ -29,8 +29,12 @@ struct SettingsView: View {
                 Spacer()
                 Color.clear.frame(width: 52, height: 1)
             }
+            .padding(.horizontal, 22)
+            .padding(.top, 20)
 
-            // Preferences card — big, spacious rows with switches
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 16) {
+                    // Preferences card — big, spacious rows with switches
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     Text("Temperature unit")
@@ -202,8 +206,12 @@ struct SettingsView: View {
                 .controlSize(.regular)
             }
             .padding(.horizontal, 4)
+                }
+                .padding(.horizontal, 22)
+                .padding(.bottom, 20)
+            }
+            .frame(height: 480)
         }
-        .padding(22)
     }
 
     private func switchRow(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {

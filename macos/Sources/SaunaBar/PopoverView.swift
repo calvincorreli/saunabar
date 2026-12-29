@@ -5,9 +5,10 @@ import SwiftUI
 struct PopoverView: View {
     @Bindable var vm: SaunaViewModel
     @Environment(\.openWindow) private var openWindow
+    @State private var measuredHeight: CGFloat = 0
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if !vm.isSignedIn {
                 SignInView(vm: vm)
             } else if vm.showingSettings {
@@ -17,6 +18,17 @@ struct PopoverView: View {
             }
         }
         .frame(width: 390)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { measuredHeight = geo.size.height }
+                    .onChange(of: geo.size.height) { _, newHeight in
+                        measuredHeight = newHeight
+                    }
+            }
+        )
+        .background(PopoverWindowResizer(targetHeight: measuredHeight))
         .onAppear {
             if !vm.isSignedIn {
                 NSApp.activate(ignoringOtherApps: true)
@@ -28,6 +40,40 @@ struct PopoverView: View {
                 openWindow(id: "sign-in")
             }
         }
+    }
+}
+
+/// Keeps the `MenuBarExtra(.window)` backing `NSPanel` tightly sized to the active view's
+/// height and anchored flush to the top edge under the menu bar, eliminating ghost margins
+/// when switching between Dashboard and Settings.
+private struct PopoverWindowResizer: NSViewRepresentable {
+    let targetHeight: CGFloat
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { resizeWindow(for: view) }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async { resizeWindow(for: nsView) }
+    }
+
+    private func resizeWindow(for view: NSView) {
+        guard targetHeight > 40, let window = view.window else { return }
+        let clampedHeight = ceil(targetHeight)
+        let oldFrame = window.frame
+        let contentHeight = window.contentLayoutRect.height
+        let chromeDelta = oldFrame.height - contentHeight
+        let newWindowHeight = clampedHeight + max(0, chromeDelta)
+        guard abs(oldFrame.height - newWindowHeight) > 1 else { return }
+        let newFrame = NSRect(
+            x: oldFrame.origin.x,
+            y: oldFrame.maxY - newWindowHeight,
+            width: oldFrame.width,
+            height: newWindowHeight
+        )
+        window.setFrame(newFrame, display: true, animate: false)
     }
 }
 

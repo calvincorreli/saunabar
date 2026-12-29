@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.calvincorreli.saunabar",
   "name": "SaunaBar",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "author": "Calvin Correli",
   "license": "MIT",
   "description": "Control your Harvia Xenio WiFi sauna (MyHarvia) directly from the Omarchy bar: live temperature, heater on/off, target temperature, lights, and ready alerts.",

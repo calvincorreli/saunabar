@@ -10,8 +10,8 @@ struct SaunaBarApp: App {
             PopoverView(vm: vm)
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: vm.menuBarSymbol)
-                    .symbolRenderingMode(.hierarchical)
+                Image(nsImage: vm.menuBarFlameImage)
+                    .renderingMode(vm.isSaunaActive ? .original : .template)
                 if let temp = vm.menuBarTempText {
                     Text(temp)
                         .monospacedDigit()

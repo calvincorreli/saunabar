@@ -65,8 +65,17 @@ Panel {
     return devices[0]
   }
 
-  readonly property bool showBarTemp: signedIn && currentDevice !== null && currentDevice.active === true && currentDevice.currentTempC !== null && currentDevice.currentTempC !== undefined
+  readonly property bool isSaunaActive: signedIn && currentDevice !== null && currentDevice.active === true
+  readonly property bool showBarTemp: signedIn && currentDevice !== null && currentDevice.currentTempC !== null && currentDevice.currentTempC !== undefined
   readonly property string barTempLabel: showBarTemp ? formatTemp(currentDevice.currentTempC) : ""
+  property int flameTick: 0
+
+  Timer {
+    interval: 260
+    running: root.isSaunaActive
+    repeat: true
+    onTriggered: root.flameTick = (root.flameTick + 1) % 4
+  }
 
   implicitWidth: (bar && bar.vertical) ? bar.barSize : button.slotSize
   implicitHeight: (bar && bar.vertical) ? button.slotSize : (bar ? bar.barSize : Style.bar.sizeHorizontal)
@@ -438,7 +447,10 @@ Panel {
     text: "󰈸"
     labelText: !vertical ? root.barTempLabel : ""
     slotSize: Style.bar.iconSlot * (root.showBarTemp && !vertical ? 2.4 : 1)
-    active: root.currentDevice !== null && root.currentDevice.active === true
+    active: root.isSaunaActive
+    foreground: root.isSaunaActive
+      ? (["#FF3B1F", "#FF6B00", "#FFB300", "#FF521B"][root.flameTick % 4])
+      : root.foreground
     tooltipText: root.currentDevice
       ? (root.currentDevice.displayName + (root.currentDevice.currentTempC !== null ? " • " + root.formatTemp(root.currentDevice.currentTempC) : ""))
       : "SaunaBar"
