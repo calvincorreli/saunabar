@@ -184,7 +184,7 @@ final class SaunaViewModel {
     }
 
     var menuBarTempText: String? {
-        guard isSignedIn, let device = currentDevice, let tempC = device.currentTempC else {
+        guard isSignedIn, let device = currentDevice, device.active, let tempC = device.currentTempC else {
             return nil
         }
         return temperatureUnit.format(celsius: tempC)

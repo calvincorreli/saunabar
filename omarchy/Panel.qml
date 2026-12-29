@@ -66,7 +66,7 @@ Panel {
   }
 
   readonly property bool isSaunaActive: signedIn && currentDevice !== null && currentDevice.active === true
-  readonly property bool showBarTemp: signedIn && currentDevice !== null && currentDevice.currentTempC !== null && currentDevice.currentTempC !== undefined
+  readonly property bool showBarTemp: isSaunaActive && currentDevice.currentTempC !== null && currentDevice.currentTempC !== undefined
   readonly property string barTempLabel: showBarTemp ? formatTemp(currentDevice.currentTempC) : ""
   property int flameTick: 0
 
