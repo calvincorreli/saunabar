@@ -73,6 +73,24 @@ class SaunaBarApiTests(unittest.TestCase):
         matches = api.filter_harvia_op_items(items)
         self.assertEqual([m["id"] for m in matches], ["3", "2"])
 
+    def test_heatup_estimator_linear_regression(self) -> None:
+        history = {}
+        t0 = 1_700_000_000.0
+        est = None
+        for i in range(5):
+            dev = {
+                "id": "s1",
+                "active": True,
+                "isTargetReached": False,
+                "currentTempC": 40.0 + i * 3.0,
+                "targetTempC": 82,
+            }
+            est = api.update_and_estimate_heatup(history, dev, now=t0 + i * 120.0)
+        assert est is not None
+        self.assertEqual(est["estimatedMinutesToReady"], 20)
+        self.assertAlmostEqual(est["heatingRateCPerMin"], 1.5, places=2)
+        self.assertEqual(est["estimatedReadyAt"], int(t0 + 4 * 120.0 + 20 * 60))
+
 
 if __name__ == "__main__":
     unittest.main()

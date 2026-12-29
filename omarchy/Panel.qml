@@ -96,6 +96,20 @@ Panel {
     return displayTemp(celsius) + "°" + tempUnit
   }
 
+  function formatReadyTime(unixSec) {
+    if (!unixSec) return ""
+    var d = new Date(Number(unixSec) * 1000)
+    return Qt.formatTime(d, "h:mm AP")
+  }
+
+  function formatHeatingRate(rateCPerMin) {
+    if (rateCPerMin === null || rateCPerMin === undefined) return ""
+    var r = Number(rateCPerMin)
+    if (!isFinite(r) || r <= 0) return ""
+    var val = (tempUnit === "F") ? (r * 9.0 / 5.0) : r
+    return "+" + val.toFixed(1) + "°" + tempUnit + "/min"
+  }
+
   function toggleUnit() {
     tempUnitOverride = (tempUnit === "F") ? "C" : "F"
   }
@@ -899,6 +913,37 @@ Panel {
                       var pct = Math.max(0, Math.min(1, (Number(d.currentTempC) - 20.0) / Math.max(1.0, Number(d.targetTempC || 80) - 20.0)))
                       return Math.max(Style.space(8), parent.width * pct)
                     }
+                  }
+                }
+
+                // Estimated ready time based on measured heating rate
+                RowLayout {
+                  visible: root.currentDevice !== null && root.currentDevice.active && !root.currentDevice.isTargetReached
+                  width: parent.width
+                  spacing: Style.space(6)
+
+                  Text {
+                    text: {
+                      var d = root.currentDevice
+                      if (d && d.estimatedMinutesToReady && d.estimatedReadyAt) {
+                        return "󰥔 Ready ~" + root.formatReadyTime(d.estimatedReadyAt) + " (~" + d.estimatedMinutesToReady + " min)"
+                      }
+                      return "󰥔 Estimating ready time…"
+                    }
+                    color: (root.currentDevice && root.currentDevice.estimatedMinutesToReady) ? root.foreground : root.dim
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                    font.bold: !!(root.currentDevice && root.currentDevice.estimatedMinutesToReady)
+                  }
+
+                  Item { Layout.fillWidth: true }
+
+                  Text {
+                    visible: !!(root.currentDevice && root.currentDevice.heatingRateCPerMin)
+                    text: root.currentDevice ? root.formatHeatingRate(root.currentDevice.heatingRateCPerMin) : ""
+                    color: root.dim
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
                   }
                 }
               }

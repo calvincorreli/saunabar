@@ -406,6 +406,31 @@ private struct DashboardView: View {
                     }
                 }
                 .frame(height: 5)
+
+                if !device.isTargetReached {
+                    HStack(spacing: 6) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        if let eta = vm.heatUpEstimate(for: device) {
+                            Text("Ready ~\(eta.readyAt, format: .dateTime.hour().minute()) (~\(eta.minutesRemaining) min)")
+                                .font(.system(size: 12, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(.primary.opacity(0.88))
+                            Spacer()
+                            Text(eta.formattedRate(unit: vm.temperatureUnit))
+                                .font(.system(size: 11.5))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("Estimating ready time…")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                    }
+                    .padding(.top, 2)
+                }
             }
         }
         .padding(14)

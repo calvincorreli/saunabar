@@ -90,6 +90,7 @@ final class SaunaViewModel {
     private var notifiedTenMinForSession: Set<String> = []
     private var lastActiveState: [String: Bool] = [:]
     private var manuallyStoppedDevices: Set<String> = []
+    private var heatUpEstimator = HeatUpEstimator()
 
     private enum Keys {
         static let temperatureUnit = "SaunaBar.temperatureUnit"
@@ -98,6 +99,7 @@ final class SaunaViewModel {
         static let showLightControl = "SaunaBar.showLightControl"
         static let showFanControl = "SaunaBar.showFanControl"
         static let selectedDeviceID = "SaunaBar.selectedDeviceID"
+        static let heatUpSamples = "SaunaBar.heatUpSamples"
     }
 
     init() {
@@ -131,6 +133,12 @@ final class SaunaViewModel {
         self.selectedDeviceID = UserDefaults.standard.string(forKey: Keys.selectedDeviceID)
         self.launchAtLogin = Self.readLaunchAtLoginStatus()
 
+        if let saved = UserDefaults.standard.data(forKey: Keys.heatUpSamples),
+           let decoded = try? JSONDecoder().decode([String: [TempSample]].self, from: saved)
+        {
+            self.heatUpEstimator = HeatUpEstimator(samplesByDevice: decoded)
+        }
+
         NotificationManager.shared.configure()
         NotificationManager.shared.onRestartRequested = { [weak self] deviceId in
             await self?.restartCycle(deviceId: deviceId)
@@ -148,6 +156,27 @@ final class SaunaViewModel {
             return match
         }
         return devices.first
+    }
+
+    func heatUpEstimate(for device: SaunaDevice) -> HeatUpEstimate? {
+        heatUpEstimator.estimate(
+            deviceId: device.id,
+            currentTempC: device.currentTempC,
+            targetTempC: device.targetTempC,
+            active: device.active,
+            isTargetReached: device.isTargetReached
+        )
+    }
+
+    private func recordHeatUpSample(for device: SaunaDevice) {
+        heatUpEstimator.record(
+            deviceId: device.id,
+            tempC: device.currentTempC,
+            active: device.active
+        )
+        if let encoded = try? JSONEncoder().encode(heatUpEstimator.samplesByDevice) {
+            UserDefaults.standard.set(encoded, forKey: Keys.heatUpSamples)
+        }
     }
 
     var isSaunaActive: Bool {
@@ -339,6 +368,7 @@ final class SaunaViewModel {
             }
 
             for dev in devices {
+                recordHeatUpSample(for: dev)
                 evaluateNotifications(for: dev)
             }
             syncFlameAnimation()
@@ -394,6 +424,7 @@ final class SaunaViewModel {
             guard let targetID, let idx = devices.firstIndex(where: { $0.id == targetID }) else { return }
 
             devices[idx].applyState(dict)
+            recordHeatUpSample(for: devices[idx])
             evaluateNotifications(for: devices[idx])
             syncFlameAnimation()
 
@@ -405,6 +436,7 @@ final class SaunaViewModel {
 
             guard let idx = devices.firstIndex(where: { $0.id == deviceId }) else { return }
             devices[idx].applyTelemetry(dict)
+            recordHeatUpSample(for: devices[idx])
             evaluateNotifications(for: devices[idx])
         }
     }

@@ -63,6 +63,13 @@ STATUS_BIT_LIGHT = 1 << 11
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config")) / "saunabar"
 CREDS_FILE = CONFIG_DIR / "credentials.json"
 CACHE_FILE = CONFIG_DIR / "endpoints-cache.json"
+HISTORY_FILE = CONFIG_DIR / "history.json"
+
+HEATUP_WINDOW_SEC = 15 * 60
+HEATUP_MIN_SPAN_SEC = 60
+HEATUP_MIN_RISE_C = 0.5
+HEATUP_MIN_RATE_C_PER_MIN = 0.15
+HEATUP_MAX_EST_MIN = 180
 
 
 # ---------------------------------------------------------------------------
@@ -509,6 +516,86 @@ def extract_device_ids(tree_json: str) -> list[str]:
     return ids
 
 
+def load_history() -> dict[str, list[list[float]]]:
+    if not HISTORY_FILE.exists():
+        return {}
+    try:
+        raw = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_history(history: dict[str, list[list[float]]]) -> None:
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        HISTORY_FILE.write_text(json.dumps(history), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def update_and_estimate_heatup(
+    history: dict[str, list[list[float]]],
+    device: dict[str, Any],
+    now: float | None = None,
+) -> dict[str, Any]:
+    """Record a heating sample and compute linear-regression ETA to target temp."""
+    ts = time.time() if now is None else now
+    dev_id = device["id"]
+    active = bool(device.get("active"))
+    temp_c = device.get("currentTempC")
+
+    if not active:
+        history.pop(dev_id, None)
+        return {"estimatedMinutesToReady": None, "estimatedReadyAt": None, "heatingRateCPerMin": None}
+
+    samples = [s for s in (history.get(dev_id) or []) if ts - HEATUP_WINDOW_SEC <= s[0] <= ts]
+    if temp_c is not None:
+        if not samples or (ts - samples[-1][0] >= 15) or abs(float(temp_c) - samples[-1][1]) >= 0.1:
+            samples.append([ts, float(temp_c)])
+    if len(samples) > 60:
+        samples = samples[-60:]
+    history[dev_id] = samples
+
+    if device.get("isTargetReached") or temp_c is None:
+        return {"estimatedMinutesToReady": None, "estimatedReadyAt": None, "heatingRateCPerMin": None}
+
+    remaining_c = float(device.get("targetTempC", 80)) - float(temp_c)
+    if remaining_c <= 0 or len(samples) < 2:
+        return {"estimatedMinutesToReady": None, "estimatedReadyAt": None, "heatingRateCPerMin": None}
+
+    span_sec = samples[-1][0] - samples[0][0]
+    net_rise = samples[-1][1] - samples[0][1]
+    if span_sec < HEATUP_MIN_SPAN_SEC or net_rise < HEATUP_MIN_RISE_C:
+        return {"estimatedMinutesToReady": None, "estimatedReadyAt": None, "heatingRateCPerMin": None}
+
+    t0 = samples[0][0]
+    xs = [(s[0] - t0) / 60.0 for s in samples]
+    ys = [s[1] for s in samples]
+    n = float(len(samples))
+    mean_x = sum(xs) / n
+    mean_y = sum(ys) / n
+    num = sum((xs[i] - mean_x) * (ys[i] - mean_y) for i in range(len(samples)))
+    den = sum((xs[i] - mean_x) ** 2 for i in range(len(samples)))
+    if den <= 0:
+        return {"estimatedMinutesToReady": None, "estimatedReadyAt": None, "heatingRateCPerMin": None}
+
+    slope = num / den
+    if slope < HEATUP_MIN_RATE_C_PER_MIN:
+        return {"estimatedMinutesToReady": None, "estimatedReadyAt": None, "heatingRateCPerMin": None}
+
+    minutes = remaining_c / slope
+    if minutes > HEATUP_MAX_EST_MIN:
+        return {"estimatedMinutesToReady": None, "estimatedReadyAt": None, "heatingRateCPerMin": None}
+
+    rounded_min = max(1, int(round(minutes)))
+    return {
+        "estimatedMinutesToReady": rounded_min,
+        "estimatedReadyAt": int(ts + rounded_min * 60),
+        "heatingRateCPerMin": round(slope, 3),
+    }
+
+
 def fetch_status() -> dict[str, Any]:
     op_available = shutil.which("op") is not None
     creds = load_creds()
@@ -525,6 +612,7 @@ def fetch_status() -> dict[str, Any]:
     tree_data = graphql(endpoints, "device", "Query", "query Query {\n  getDeviceTree\n}\n")
     device_ids = extract_device_ids(tree_data.get("getDeviceTree", "[]"))
 
+    history = load_history()
     devices = []
     for dev_id in device_ids:
         state_res = graphql(
@@ -550,7 +638,11 @@ def fetch_status() -> dict[str, Any]:
         if latest.get("timestamp") is not None:
             telemetry["timestamp"] = latest["timestamp"]
 
-        devices.append(parse_device(dev_id, state, telemetry))
+        dev = parse_device(dev_id, state, telemetry)
+        dev.update(update_and_estimate_heatup(history, dev))
+        devices.append(dev)
+
+    save_history(history)
 
     return {
         "ok": True,
